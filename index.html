@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tree Radius Finder</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 30px;
+            padding: 30px;
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 { color: #2d5a2c; }
+        .radius-box {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            border-radius: 20px;
+            padding: 30px;
+            color: white;
+            margin: 20px 0;
+        }
+        .radius-value { font-size: 4em; font-weight: bold; }
+        .trigger-btn {
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            background: #f0f0f0;
+            border: 4px solid #2c3e50;
+            margin: 20px auto;
+            cursor: pointer;
+            position: relative;
+            box-shadow: 0 0 0 4px #2c3e50, 0 0 0 8px #34495e;
+            transition: 0.3s;
+        }
+        .trigger-btn:before {
+            content: "🌳";
+            font-size: 60px;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        .trigger-btn.measuring:before {
+            content: "📡";
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.1); }
+        }
+        .status {
+            padding: 10px;
+            border-radius: 10px;
+            margin: 10px 0;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        .warning { background: #fff3cd; color: #856404; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌳 Tree Radius Finder 🌳</h1>
+        <p>Click button to measure tree radius</p>
+        
+        <div class="radius-box">
+            <div class="radius-value">
+                <span id="radiusCm">0.00</span> cm
+            </div>
+            <div id="radiusMm" style="margin-top: 10px;">0 mm</div>
+            <div id="radiusM">0.000 m</div>
+            <div id="lastUpdate" style="margin-top: 10px;">--:--:--</div>
+        </div>
+        
+        <div class="trigger-btn" id="triggerBtn"></div>
+        <p><strong>Tap to Measure Tree Radius</strong></p>
+        
+        <div id="status" class="status info">✅ Ready</div>
+    </div>
+
+    <script>
+        const FIREBASE_URL = "https://tree-trunk-distance-finder-default-rtdb.asia-southeast1.firebasedatabase.app";
+        let isMeasuring = false;
+        let checkInterval = null;
+        
+        async function sendTrigger() {
+            if (isMeasuring) {
+                document.getElementById('status').innerHTML = '⏳ Measurement in progress...';
+                document.getElementById('status').className = 'status warning';
+                return;
+            }
+            
+            isMeasuring = true;
+            const btn = document.getElementById('triggerBtn');
+            btn.classList.add('measuring');
+            document.getElementById('status').innerHTML = '📡 Sending trigger...';
+            document.getElementById('status').className = 'status info';
+            
+            try {
+                // FIXED: Write directly to the trigger path
+                const triggerData = { trigger: true, timestamp: Date.now() };
+                const response = await fetch(`${FIREBASE_URL}/Trigger/trigger.json`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(triggerData)
+                });
+                
+                if (!response.ok) throw new Error('Failed');
+                
+                document.getElementById('status').innerHTML = '✅ Trigger sent! Measuring...';
+                
+                // Get current data to detect change
+                const currentRes = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
+                const currentData = await currentRes.json();
+                const currentValue = currentData?.radius_cm || 0;
+                
+                let attempts = 0;
+                const maxAttempts = 30;
+                
+                if (checkInterval) clearInterval(checkInterval);
+                
+                checkInterval = setInterval(async () => {
+                    attempts++;
+                    try {
+                        const res = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
+                        const newData = await res.json();
+                        
+                        if (newData && newData.radius_cm && newData.radius_cm !== currentValue) {
+                            clearInterval(checkInterval);
+                            updateDisplay(newData);
+                            document.getElementById('status').innerHTML = '🎉 Measurement complete!';
+                            document.getElementById('status').className = 'status success';
+                            isMeasuring = false;
+                            btn.classList.remove('measuring');
+                        } else if (attempts >= maxAttempts) {
+                            clearInterval(checkInterval);
+                            document.getElementById('status').innerHTML = '⏰ Timeout - No response';
+                            document.getElementById('status').className = 'status error';
+                            isMeasuring = false;
+                            btn.classList.remove('measuring');
+                        }
+                    } catch(e) {}
+                }, 1000);
+                
+            } catch(error) {
+                document.getElementById('status').innerHTML = '❌ Error sending trigger';
+                document.getElementById('status').className = 'status error';
+                isMeasuring = false;
+                btn.classList.remove('measuring');
+            }
+        }
+        
+        function updateDisplay(data) {
+            if (data.radius_cm) {
+                document.getElementById('radiusCm').textContent = data.radius_cm.toFixed(1);
+                document.getElementById('radiusMm').textContent = data.radius_mm + ' mm';
+                document.getElementById('radiusM').textContent = data.radius_m.toFixed(3) + ' m';
+                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+            }
+        }
+        
+        async function loadData() {
+            try {
+                const res = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
+                const data = await res.json();
+                if (data) updateDisplay(data);
+            } catch(e) {}
+        }
+        
+        document.getElementById('triggerBtn').onclick = sendTrigger;
+        loadData();
+        setInterval(loadData, 5000);
+    </script>
+</body>
+</html>
