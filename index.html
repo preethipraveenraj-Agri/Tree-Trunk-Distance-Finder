@@ -17,7 +17,7 @@
         }
         .container {
             background: white;
-            border-Diameter: 30px;
+            border-radius: 30px;
             padding: 30px;
             text-align: center;
             max-width: 500px;
@@ -25,18 +25,18 @@
             box-shadow: 0 20px 60px rgba(0,0,0,0.3);
         }
         h1 { color: #2d5a2c; }
-        .Diameter-box {
+        .diameter-box {
             background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            border-Diameter: 20px;
+            border-radius: 20px;
             padding: 30px;
             color: white;
             margin: 20px 0;
         }
-        .Diameter-value { font-size: 4em; font-weight: bold; }
+        .diameter-value { font-size: 4em; font-weight: bold; }
         .trigger-btn {
             width: 140px;
             height: 140px;
-            border-Diameter: 50%;
+            border-radius: 50%;
             background: #f0f0f0;
             border: 4px solid #2c3e50;
             margin: 20px auto;
@@ -63,7 +63,7 @@
         }
         .status {
             padding: 10px;
-            border-Diameter: 10px;
+            border-radius: 10px;
             margin: 10px 0;
         }
         .success { background: #d4edda; color: #155724; }
@@ -77,12 +77,12 @@
         <h1>🌳 Tree Diameter Finder 🌳</h1>
         <p>Click button to measure tree Diameter</p>
         
-        <div class="Diameter-box">
-            <div class="Diameter-value">
-                <span id="DiameterCm">0.00</span> cm
+        <div class="diameter-box">
+            <div class="diameter-value">
+                <span id="diameterCm">0.0</span> cm
             </div>
-            <div id="DiameterMm" style="margin-top: 10px;">0 mm</div>
-            <div id="DiameterM">0.000 m</div>
+            <div id="diameterMm" style="margin-top: 10px;">0 mm</div>
+            <div id="diameterM">0.000 m</div>
             <div id="lastUpdate" style="margin-top: 10px;">--:--:--</div>
         </div>
         
@@ -111,25 +111,21 @@
             document.getElementById('status').className = 'status info';
             
             try {
-                // FIXED: Write directly to the trigger path
-                const triggerData = { trigger: true, timestamp: Date.now() };
-                const response = await fetch(`${FIREBASE_URL}/Trigger/trigger.json`, {
+                // Save current reading value
+                const beforeRes = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
+                const beforeData = await beforeRes.json();
+                const oldValue = beforeData?.radius_cm || 0;
+                
+                // Send trigger TRUE
+                await fetch(`${FIREBASE_URL}/Trigger/trigger.json`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(triggerData)
+                    body: JSON.stringify({ trigger: true, timestamp: Date.now() })
                 });
                 
-                if (!response.ok) throw new Error('Failed');
-                
-                document.getElementById('status').innerHTML = '✅ Trigger sent! Measuring...';
-                
-                // Get current data to detect change
-                const currentRes = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
-                const currentData = await currentRes.json();
-                const currentValue = currentData?.Diameter_cm || 0;
+                document.getElementById('status').innerHTML = '✅ Trigger sent! Waiting...';
                 
                 let attempts = 0;
-                const maxAttempts = 30;
                 
                 if (checkInterval) clearInterval(checkInterval);
                 
@@ -138,18 +134,47 @@
                     try {
                         const res = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
                         const newData = await res.json();
+                        const newValue = newData?.radius_cm || 0;
                         
-                        if (newData && newData.Diameter_cm && newData.Diameter_cm !== currentValue) {
+                        // Success: value changed (device updated)
+                        if (newValue > 0 && newValue !== oldValue) {
                             clearInterval(checkInterval);
                             updateDisplay(newData);
                             document.getElementById('status').innerHTML = '🎉 Measurement complete!';
                             document.getElementById('status').className = 'status success';
                             isMeasuring = false;
                             btn.classList.remove('measuring');
-                        } else if (attempts >= maxAttempts) {
+                            return;
+                        }
+                        
+                        // Also check if trigger became false + value exists
+                        const triggerRes = await fetch(`${FIREBASE_URL}/Trigger/trigger.json`);
+                        const triggerData = await triggerRes.json();
+                        
+                        if (triggerData?.trigger === false && newValue > 0) {
                             clearInterval(checkInterval);
-                            document.getElementById('status').innerHTML = '⏰ Timeout - No response';
-                            document.getElementById('status').className = 'status error';
+                            updateDisplay(newData);
+                            document.getElementById('status').innerHTML = '🎉 Measurement complete!';
+                            document.getElementById('status').className = 'status success';
+                            isMeasuring = false;
+                            btn.classList.remove('measuring');
+                            return;
+                        }
+                        
+                        // Timeout after 30 attempts
+                        if (attempts >= 30) {
+                            clearInterval(checkInterval);
+                            // One last read
+                            const finalRes = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
+                            const finalData = await finalRes.json();
+                            if (finalData?.radius_cm > 0) {
+                                updateDisplay(finalData);
+                                document.getElementById('status').innerHTML = '✅ Data received (delayed)';
+                                document.getElementById('status').className = 'status success';
+                            } else {
+                                document.getElementById('status').innerHTML = '⏰ Timeout - Try again';
+                                document.getElementById('status').className = 'status error';
+                            }
                             isMeasuring = false;
                             btn.classList.remove('measuring');
                         }
@@ -157,7 +182,7 @@
                 }, 1000);
                 
             } catch(error) {
-                document.getElementById('status').innerHTML = '❌ Error sending trigger';
+                document.getElementById('status').innerHTML = '❌ Error: ' + error.message;
                 document.getElementById('status').className = 'status error';
                 isMeasuring = false;
                 btn.classList.remove('measuring');
@@ -165,19 +190,26 @@
         }
         
         function updateDisplay(data) {
-            if (data.Diameter_cm) {
-                document.getElementById('DiameterCm').textContent = data.Diameter_cm.toFixed(1);
-                document.getElementById('DiameterMm').textContent = data.Diameter_mm + ' mm';
-                document.getElementById('DiameterM').textContent = data.Diameter_m.toFixed(3) + ' m';
-                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
-            }
+            if (!data) return;
+            
+            // Device sends values directly - no calculation needed
+            const cm = parseFloat(data.radius_cm) || 0;
+            const mm = parseFloat(data.radius_mm) || 0;
+            const m = parseFloat(data.radius_m) || 0;
+            
+            document.getElementById('diameterCm').textContent = cm.toFixed(1);
+            document.getElementById('diameterMm').textContent = Math.round(mm) + ' mm';
+            document.getElementById('diameterM').textContent = m.toFixed(3) + ' m';
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
         }
         
         async function loadData() {
             try {
                 const res = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
                 const data = await res.json();
-                if (data) updateDisplay(data);
+                if (data && data.radius_cm) {
+                    updateDisplay(data);
+                }
             } catch(e) {}
         }
         
