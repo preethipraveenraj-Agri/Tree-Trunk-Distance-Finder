@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tree Radius Finder</title>
+    <title>Tree Diameter Finder</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -17,7 +17,7 @@
         }
         .container {
             background: white;
-            border-radius: 30px;
+            border-Diameter: 30px;
             padding: 30px;
             text-align: center;
             max-width: 500px;
@@ -25,18 +25,18 @@
             box-shadow: 0 20px 60px rgba(0,0,0,0.3);
         }
         h1 { color: #2d5a2c; }
-        .radius-box {
+        .Diameter-box {
             background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            border-radius: 20px;
+            border-Diameter: 20px;
             padding: 30px;
             color: white;
             margin: 20px 0;
         }
-        .radius-value { font-size: 4em; font-weight: bold; }
+        .Diameter-value { font-size: 4em; font-weight: bold; }
         .trigger-btn {
             width: 140px;
             height: 140px;
-            border-radius: 50%;
+            border-Diameter: 50%;
             background: #f0f0f0;
             border: 4px solid #2c3e50;
             margin: 20px auto;
@@ -63,7 +63,7 @@
         }
         .status {
             padding: 10px;
-            border-radius: 10px;
+            border-Diameter: 10px;
             margin: 10px 0;
         }
         .success { background: #d4edda; color: #155724; }
@@ -74,20 +74,20 @@
 </head>
 <body>
     <div class="container">
-        <h1>🌳 Tree Radius Finder 🌳</h1>
-        <p>Click button to measure tree radius</p>
+        <h1>🌳 Tree Diameter Finder 🌳</h1>
+        <p>Click button to measure tree Diameter</p>
         
-        <div class="radius-box">
-            <div class="radius-value">
-                <span id="radiusCm">0.00</span> cm
+        <div class="Diameter-box">
+            <div class="Diameter-value">
+                <span id="DiameterCm">0.00</span> cm
             </div>
-            <div id="radiusMm" style="margin-top: 10px;">0 mm</div>
-            <div id="radiusM">0.000 m</div>
+            <div id="DiameterMm" style="margin-top: 10px;">0 mm</div>
+            <div id="DiameterM">0.000 m</div>
             <div id="lastUpdate" style="margin-top: 10px;">--:--:--</div>
         </div>
         
         <div class="trigger-btn" id="triggerBtn"></div>
-        <p><strong>Tap to Measure Tree Radius</strong></p>
+        <p><strong>Tap to Measure Tree Diameter</strong></p>
         
         <div id="status" class="status info">✅ Ready</div>
     </div>
@@ -126,7 +126,7 @@
                 // Get current data to detect change
                 const currentRes = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
                 const currentData = await currentRes.json();
-                const currentValue = currentData?.radius_cm || 0;
+                const currentValue = currentData?.Diameter_cm || 0;
                 
                 let attempts = 0;
                 const maxAttempts = 30;
@@ -139,7 +139,7 @@
                         const res = await fetch(`${FIREBASE_URL}/LiveReadings.json`);
                         const newData = await res.json();
                         
-                        if (newData && newData.radius_cm && newData.radius_cm !== currentValue) {
+                        if (newData && newData.Diameter_cm && newData.Diameter_cm !== currentValue) {
                             clearInterval(checkInterval);
                             updateDisplay(newData);
                             document.getElementById('status').innerHTML = '🎉 Measurement complete!';
@@ -165,10 +165,10 @@
         }
         
         function updateDisplay(data) {
-            if (data.radius_cm) {
-                document.getElementById('radiusCm').textContent = data.radius_cm.toFixed(1);
-                document.getElementById('radiusMm').textContent = data.radius_mm + ' mm';
-                document.getElementById('radiusM').textContent = data.radius_m.toFixed(3) + ' m';
+            if (data.Diameter_cm) {
+                document.getElementById('DiameterCm').textContent = data.Diameter_cm.toFixed(1);
+                document.getElementById('DiameterMm').textContent = data.Diameter_mm + ' mm';
+                document.getElementById('DiameterM').textContent = data.Diameter_m.toFixed(3) + ' m';
                 document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
             }
         }
